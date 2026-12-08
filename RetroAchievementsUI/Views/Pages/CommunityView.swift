@@ -25,36 +25,65 @@ struct CommunityView: View {
     }
 
     @State private var segment: Segment = .friends
+    @Environment(\.sideColumn) private var sideColumn
+
+    /// The Duo's open screen has room for both segments at once, so there is
+    /// no control to switch between them.
+    private var showsBothSegments: Bool { sideColumn?.isOpen == true }
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 10) {
-                AchievementOfTheWeekCard(hardcoreMode: $hardcoreMode)
+            DuoTwoUp {
+                VStack(spacing: 10) {
+                    AchievementOfTheWeekCard(hardcoreMode: $hardcoreMode)
+                    paneHeading(Segment.friends.rawValue)
+                    FriendsListView(hardcoreMode: $hardcoreMode)
+                }
+                .padding(.top, 8)
+            } trailing: {
+                VStack(spacing: 10) {
+                    paneHeading(Segment.newSets.rawValue)
+                    NewSetsFeedView(hardcoreMode: $hardcoreMode)
+                }
+                .padding(.top, 8)
+            } stacked: {
+                VStack(spacing: 10) {
+                    AchievementOfTheWeekCard(hardcoreMode: $hardcoreMode)
 
-                Picker("", selection: $segment) {
-                    ForEach(Segment.allCases) { option in
-                        Text(option.rawValue).tag(option)
+                    Picker("", selection: $segment) {
+                        ForEach(Segment.allCases) { option in
+                            Text(option.rawValue).tag(option)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, 16)
+
+                    switch segment {
+                    case .friends: FriendsListView(hardcoreMode: $hardcoreMode)
+                    case .newSets: NewSetsFeedView(hardcoreMode: $hardcoreMode)
                     }
                 }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 16)
-
-                switch segment {
-                case .friends: FriendsListView(hardcoreMode: $hardcoreMode)
-                case .newSets: NewSetsFeedView(hardcoreMode: $hardcoreMode)
-                }
+                .padding(.top, 8)
             }
-            .padding(.top, 8)
             .background(Color.raSurface)
             .userProfileNavigation(hardcoreMode: $hardcoreMode)
             .navigationTitle("Community")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if segment == .friends {
+                if segment == .friends || showsBothSegments {
                     ToolbarItem(placement: .topBarTrailing) { PinUserButton() }
                 }
             }
         }
+    }
+
+    /// Stands in for the segmented control's label when both panes show.
+    private func paneHeading(_ title: String) -> some View {
+        Text(title)
+            .font(.raTitle)
+            .foregroundStyle(Color.raTextPrimary)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

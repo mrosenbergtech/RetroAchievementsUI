@@ -94,6 +94,7 @@
 		EDACB6840F3384831B6F2239 /* RANetworkError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 533600E501BD91E9B63648C5 /* RANetworkError.swift */; };
 		F4E83AE6E0E2C67490B44F2E /* AwardCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 101BE79BAF253538C1811F8D /* AwardCardView.swift */; };
 		F5B5BDFBF8469C299214450E /* RAChip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E3D51866E7BDF0AF9BEEC64 /* RAChip.swift */; };
+		D0D0A1B2C3D4E5F600000001 /* SideColumn.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0D0A1B2C3D4E5F600000002 /* SideColumn.swift */; };
 		FB19B7D9B0B7659443A0F1A4 /* RATheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 626DA72F3278883909F47E5B /* RATheme.swift */; };
 		FFEEFFBB898C03C53E8E0E25 /* AwardTier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BBAE2E4D029325935EB3F41 /* AwardTier.swift */; };
 /* End PBXBuildFile section */
@@ -177,6 +178,7 @@
 		533600E501BD91E9B63648C5 /* RANetworkError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RANetworkError.swift; sourceTree = "<group>"; };
 		5BDB04C28ACF6B74A09112A0 /* RAImageURL.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RAImageURL.swift; sourceTree = "<group>"; };
 		5DB14483B934FFA2D2CC855F /* Fixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fixtures.swift; sourceTree = "<group>"; };
+		D0D0A1B2C3D4E5F600000002 /* SideColumn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SideColumn.swift; sourceTree = "<group>"; };
 		626DA72F3278883909F47E5B /* RATheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RATheme.swift; sourceTree = "<group>"; };
 		62EB3EDDED83C88BA7FB0991 /* CommentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommentTests.swift; sourceTree = "<group>"; };
 		63ECF811504558F8D0357A64 /* AwardCardModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AwardCardModel.swift; sourceTree = "<group>"; };
@@ -240,6 +242,7 @@
 				5BDB04C28ACF6B74A09112A0 /* RAImageURL.swift */,
 				4A6D20A37001D417D21DB313 /* RATypography.swift */,
 				626DA72F3278883909F47E5B /* RATheme.swift */,
+				D0D0A1B2C3D4E5F600000002 /* SideColumn.swift */,
 			);
 			path = DesignSystem;
 			sourceTree = "<group>";
@@ -555,6 +558,7 @@
 				48021CD5A26D51F34D472826 /* RAImageURL.swift in Sources */,
 				EAA5CAC7961C227147884288 /* RATypography.swift in Sources */,
 				FB19B7D9B0B7659443A0F1A4 /* RATheme.swift in Sources */,
+				D0D0A1B2C3D4E5F600000001 /* SideColumn.swift in Sources */,
 				8FF5557D0252768B75BE13E2 /* KeychainStore.swift in Sources */,
 				E55BBA0DF68A6D06905073CA /* GameListStore.swift in Sources */,
 				90DD2062C287F472BCFFD69E /* AwardCardModel.swift in Sources */,

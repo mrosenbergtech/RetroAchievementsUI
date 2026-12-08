@@ -69,6 +69,7 @@ struct AwardCardDetailView: View {
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
+            .duoReadableWidth()
             .background(Color.raSurface)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -77,6 +78,7 @@ struct AwardCardDetailView: View {
                 }
             }
         }
+        .measuresSideColumn()
     }
 
     private func detailRow(_ label: String, _ value: String) -> some View {

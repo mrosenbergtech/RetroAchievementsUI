@@ -44,17 +44,16 @@ struct AchievementSheetView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section { showcase }
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-
-                detailsSection
-                commentsSection
+            // On the Duo's open screen the card stands beside its details
+            // and comments instead of above them.
+            DuoTwoUp {
+                ScrollView { showcase }
+                    .scrollBounceBehavior(.basedOnSize)
+            } trailing: {
+                detailList(includingShowcase: false)
+            } stacked: {
+                detailList(includingShowcase: true)
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden)
             .background(Color.raSurface)
             .toast(isShowing: $showCopyConfirmation, message: copyConfirmation)
             .userProfileNavigation(hardcoreMode: $hardcoreMode)
@@ -66,7 +65,24 @@ struct AchievementSheetView: View {
                 }
             }
         }
+        .measuresSideColumn()
         .task { await loadComments() }
+    }
+
+    private func detailList(includingShowcase: Bool) -> some View {
+        List {
+            if includingShowcase {
+                Section { showcase }
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+
+            detailsSection
+            commentsSection
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
     }
 
     // MARK: - Card

@@ -74,10 +74,14 @@ struct ContentView: View {
                 .tag(3)
         }
         .environment(\.selectedGameID, $selectedGameID)
+        // The iPhone Duo's column, for the screens that lay out beside it
+        // (SideColumn.swift). Nil on every other device.
+        .measuresSideColumn()
         .sheet(item: $selectedGameID) { item in
             // Use item.id to pass the actual Int to GameSummaryView
             GameSummaryView(hardcoreMode: $hardcoreMode, gameID: item.id,
                                 initialAchievementID: item.achievementID)
+                .measuresSideColumn()
                 .presentationDetents([.fraction(0.92)])
                 .presentationDragIndicator(.visible)
         }

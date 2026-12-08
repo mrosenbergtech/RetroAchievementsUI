@@ -40,23 +40,18 @@ struct UserProfileView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 18) {
+        // On the Duo's open screen: who they are on the left, what they have
+        // been doing on the right.
+        DuoTwoUp {
+            ScrollView {
                 header
-
-                if isLoading && profile == nil {
-                    ProgressView()
-                        .padding(.top, 40)
-                } else if let loadError, profile == nil {
-                    RAErrorView(error: loadError, retry: { await load() })
-                        .padding(.top, 20)
-                } else {
-                    if !recentAchievements.isEmpty { recentAchievementsSection }
-                    if !recentGames.isEmpty { recentGamesSection }
-                    if let awards { awardsSummary(awards) }
-                }
+                    .padding(.bottom, 28)
             }
-            .padding(.bottom, 28)
+            .scrollBounceBehavior(.basedOnSize)
+        } trailing: {
+            page(includingHeader: false)
+        } stacked: {
+            page(includingHeader: true)
         }
         .background(Color.raSurface)
         .navigationDestination(item: $route) { route in
@@ -71,6 +66,30 @@ struct UserProfileView: View {
             ToolbarItem(placement: .topBarTrailing) { pinButton }
         }
         .task { await load() }
+    }
+
+    private func page(includingHeader: Bool) -> some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                if includingHeader {
+                    header
+                }
+
+                if isLoading && profile == nil {
+                    ProgressView()
+                        .padding(.top, 40)
+                } else if let loadError, profile == nil {
+                    RAErrorView(error: loadError, retry: { await load() })
+                        .padding(.top, 20)
+                } else {
+                    if !recentAchievements.isEmpty { recentAchievementsSection }
+                    if !recentGames.isEmpty { recentGamesSection }
+                    if let awards { awardsSummary(awards) }
+                }
+            }
+            .padding(.top, includingHeader ? 0 : 16)
+            .padding(.bottom, 28)
+        }
     }
 
     // MARK: - Header

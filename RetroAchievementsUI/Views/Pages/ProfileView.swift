@@ -67,46 +67,20 @@ struct ProfileView: View {
 
     var body: some View {
         NavigationStack {
-            GeometryReader { geo in
+            // On the Duo's open screen the header stands beside the decks
+            // instead of above them, so the decks get the screen's whole
+            // height, which is short there (about 600 points). Everywhere else
+            // this is the single page it always was.
+            DuoTwoUp {
                 ScrollView {
-                    VStack(spacing: 10) {
-                        ProfileHeaderView(
-                            hardcoreMode: $hardcoreMode,
-                            onOpenSettings: { showSettings = true },
-                            onOpenGames: { selectedTab = 2 },
-                            onOpenAchievements: { showAllAchievements = true })
-
-                        if isLoading {
-                            skeletonDecks
-                        } else if let error = network.lastError, network.hasNoProfileData {
-                            // Nothing to show and a reason why — take the
-                            // screen over and offer the way out.
-                            RAErrorView(
-                                error: error,
-                                retry: { await network.fetchAllProfileData() },
-                                openSettings: { showSettings = true }
-                            )
-                            .frame(minHeight: geo.size.height * 0.5)
-                        } else {
-                            decks
-                        }
-                    }
-                    // Breathing room so the last deck doesn't sit flush against
-                    // the tab bar. Inside the minHeight frame, so the flexible
-                    // rows give this height up rather than overflowing.
-                    .padding(.bottom, 16)
-                    // At least a full screen, so the flexible rows have a
-                    // definite height to divide between them.
-                    .frame(minHeight: geo.size.height, alignment: .top)
+                    header
+                        .padding(.vertical, 12)
                 }
-                // The page is sized to fit exactly, so it must not move at all.
-                // `.basedOnSize` disables the bounce when content fits, which
-                // also means no pull-to-refresh here — refreshing happens on
-                // return to foreground instead (see scenePhase below). On a
-                // screen too small to fit, content overflows, scrolling becomes
-                // real, and pull-to-refresh comes back with it.
                 .scrollBounceBehavior(.basedOnSize)
-                .refreshable { await refreshWithMinimumDuration() }
+            } trailing: {
+                fittedPage(includingHeader: false)
+            } stacked: {
+                fittedPage(includingHeader: true)
             }
             .background(Color.raSurface)
             .overlay(alignment: .top) {
@@ -150,6 +124,62 @@ struct ProfileView: View {
             guard phase == .active, previous == .background,
                   network.webAPIAuthenticated else { return }
             Task { await network.fetchAllProfileData() }
+        }
+    }
+
+    // MARK: - Page
+
+    private var header: some View {
+        ProfileHeaderView(
+            hardcoreMode: $hardcoreMode,
+            onOpenSettings: { showSettings = true },
+            onOpenGames: { selectedTab = 2 },
+            onOpenAchievements: { showAllAchievements = true })
+    }
+
+    /// The page sized to fit the screen exactly: the header (unless it stands
+    /// beside the page on the Duo) and the decks dividing what is left.
+    private func fittedPage(includingHeader: Bool) -> some View {
+        GeometryReader { geo in
+            ScrollView {
+                VStack(spacing: 10) {
+                    if includingHeader {
+                        header
+                    }
+
+                    if isLoading {
+                        skeletonDecks
+                    } else if let error = network.lastError, network.hasNoProfileData {
+                        // Nothing to show and a reason why — take the
+                        // screen over and offer the way out.
+                        RAErrorView(
+                            error: error,
+                            retry: { await network.fetchAllProfileData() },
+                            openSettings: { showSettings = true }
+                        )
+                        .frame(minHeight: geo.size.height * 0.5)
+                    } else {
+                        decks
+                    }
+                }
+                // Beside the header there is no header to clear the top for.
+                .padding(.top, includingHeader ? 0 : 12)
+                // Breathing room so the last deck doesn't sit flush against
+                // the tab bar. Inside the minHeight frame, so the flexible
+                // rows give this height up rather than overflowing.
+                .padding(.bottom, 16)
+                // At least a full screen, so the flexible rows have a
+                // definite height to divide between them.
+                .frame(minHeight: geo.size.height, alignment: .top)
+            }
+            // The page is sized to fit exactly, so it must not move at all.
+            // `.basedOnSize` disables the bounce when content fits, which
+            // also means no pull-to-refresh here — refreshing happens on
+            // return to foreground instead (see scenePhase below). On a
+            // screen too small to fit, content overflows, scrolling becomes
+            // real, and pull-to-refresh comes back with it.
+            .scrollBounceBehavior(.basedOnSize)
+            .refreshable { await refreshWithMinimumDuration() }
         }
     }
 

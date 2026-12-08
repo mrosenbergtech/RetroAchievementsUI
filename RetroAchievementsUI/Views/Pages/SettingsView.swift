@@ -44,6 +44,7 @@ struct SettingsView: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            .duoReadableWidth()
             .background(Color.raSurface)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -78,6 +79,7 @@ struct SettingsView: View {
                 await tips.loadProducts()
             }
         }
+        .measuresSideColumn()
     }
 
     @ViewBuilder

@@ -18,6 +18,7 @@ struct AwardsCollectionView: View {
     @State private var selected: AwardCardModel?
 
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.sideColumn) private var sideColumn
 
     // MARK: - Filtering & sorting
 
@@ -115,7 +116,12 @@ struct AwardsCollectionView: View {
 
     // MARK: - Grid rows
 
-    private var columnCount: Int { sizeClass == .regular ? 5 : 3 }
+    /// Five across wherever there is the width for it: an iPad, or the Duo's
+    /// open screen, which is about as wide as an iPad mini and may still
+    /// report a compact size class.
+    private var columnCount: Int {
+        sizeClass == .regular || sideColumn?.isOpen == true ? 5 : 3
+    }
 
     /// Cards chunked into fixed-width rows.
     ///

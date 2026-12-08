@@ -46,12 +46,38 @@ struct GameSummaryView: View {
     /// A List so the achievement rows recycle: large sets run past 200 entries,
     /// and the filter bar rides along as a sticky section header.
     private func content(_ gameSummary: GameSummary) -> some View {
-        List {
-            Section {
+        // On the Duo's open screen the title card stays put beside the
+        // achievements rather than scrolling away above them.
+        DuoTwoUp {
+            ScrollView {
                 GameSummaryHeaderView(hardcoreMode: $hardcoreMode, gameID: gameID)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                    .padding(.bottom, 16)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        } trailing: {
+            achievementList(gameSummary, includingHeader: false)
+        } stacked: {
+            achievementList(gameSummary, includingHeader: true)
+        }
+        .sheet(item: $selectedAchievement) { achievement in
+            AchievementSheetView(achievement: achievement,
+                                 gameTitle: gameSummary.title,
+                                 totalPlayers: gameSummary.numDistinctPlayers,
+                                 hardcoreMode: $hardcoreMode)
+                .environmentObject(network)
+        }
+    }
+
+    private func achievementList(_ gameSummary: GameSummary,
+                                 includingHeader: Bool) -> some View {
+        List {
+            if includingHeader {
+                Section {
+                    GameSummaryHeaderView(hardcoreMode: $hardcoreMode, gameID: gameID)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
             }
 
             AchievementsView(hardcoreMode: $hardcoreMode,
@@ -61,13 +87,6 @@ struct GameSummaryView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .refreshable { await network.getGameSummary(gameID: gameID) }
-        .sheet(item: $selectedAchievement) { achievement in
-            AchievementSheetView(achievement: achievement,
-                                 gameTitle: gameSummary.title,
-                                 totalPlayers: gameSummary.numDistinctPlayers,
-                                 hardcoreMode: $hardcoreMode)
-                .environmentObject(network)
-        }
     }
 
     /// Surfaces the deep-linked achievement once the game's data has arrived —

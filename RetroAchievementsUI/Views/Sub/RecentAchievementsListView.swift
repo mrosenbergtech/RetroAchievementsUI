@@ -54,6 +54,7 @@ struct RecentAchievementsListView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
+        .duoReadableWidth()
         .background(Color.raSurface)
         .navigationTitle("Recent Achievements")
         .navigationBarTitleDisplayMode(.inline)

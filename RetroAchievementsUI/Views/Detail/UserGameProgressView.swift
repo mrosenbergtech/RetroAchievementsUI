@@ -66,12 +66,31 @@ struct UserGameProgressView: View {
     }
 
     private func content(_ summary: GameSummary) -> some View {
-        List {
-            Section {
+        // As the game sheet does: on the Duo's open screen the header stays
+        // beside the list instead of scrolling away above it.
+        DuoTwoUp {
+            ScrollView {
                 header(summary)
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+                    .padding(.vertical, 12)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        } trailing: {
+            achievementList(summary, includingHeader: false)
+        } stacked: {
+            achievementList(summary, includingHeader: true)
+        }
+    }
+
+    private func achievementList(_ summary: GameSummary,
+                                 includingHeader: Bool) -> some View {
+        List {
+            if includingHeader {
+                Section {
+                    header(summary)
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
             }
 
             AchievementsView(hardcoreMode: $hardcoreMode,
