@@ -50,7 +50,7 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
+                    SheetDoneButton()
                 }
             }
             .alert("Log Out", isPresented: $showingLogoutAlert) {
@@ -79,7 +79,7 @@ struct SettingsView: View {
                 await tips.loadProducts()
             }
         }
-        .measuresSideColumn()
+        .duoSheet()
     }
 
     @ViewBuilder

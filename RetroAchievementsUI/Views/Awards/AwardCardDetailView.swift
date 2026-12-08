@@ -74,11 +74,11 @@ struct AwardCardDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
+                    SheetDoneButton()
                 }
             }
         }
-        .measuresSideColumn()
+        .duoSheet()
     }
 
     private func detailRow(_ label: String, _ value: String) -> some View {

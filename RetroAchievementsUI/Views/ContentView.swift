@@ -81,7 +81,7 @@ struct ContentView: View {
             // Use item.id to pass the actual Int to GameSummaryView
             GameSummaryView(hardcoreMode: $hardcoreMode, gameID: item.id,
                                 initialAchievementID: item.achievementID)
-                .measuresSideColumn()
+                .duoSheet()
                 .presentationDetents([.fraction(0.92)])
                 .presentationDragIndicator(.visible)
         }

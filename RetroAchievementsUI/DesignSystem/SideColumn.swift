@@ -152,3 +152,100 @@ enum DuoTwoUpMetrics {
     /// roughly 770 usable points: two phone-width panes side by side.
     static let leadingWidth: CGFloat = 375
 }
+
+// MARK: - Sheets
+
+/// A sheet on the Duo (Mike's photo of the first build, 2026-12-08: the game
+/// sheet's corner looked broken where it met the clock, and "These sheets
+/// should have a close (X) button on the side bar").
+///
+/// The system draws the sheet across the whole screen, column included, but
+/// lays its content out to the left of the column. So the content's top-right
+/// corner was square, cut off at the column, while the sheet's own rounded
+/// corner sat out beyond it over the clock. Here the content gets the same
+/// rounded corner as the sheet, the strip under the clock is painted the
+/// app's surface, and the close button goes in that strip under the clock.
+/// Without a column, nothing changes.
+struct DuoSheet: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .modifier(DuoSheetChrome())
+            .measuresSideColumn()
+    }
+}
+
+/// Reads the column `DuoSheet` measured, so it sits inside the measurement.
+private struct DuoSheetChrome: ViewModifier {
+    @Environment(\.sideColumn) private var column
+
+    func body(content: Content) -> some View {
+        if let column {
+            content
+                .clipShape(UnevenRoundedRectangle(topTrailingRadius: DuoSheetMetrics.cornerRadius,
+                                                  style: .continuous))
+                .overlay { DuoSheetCloseRail(column: column) }
+                .presentationCornerRadius(DuoSheetMetrics.cornerRadius)
+                .presentationBackground(Color.raSurface)
+        } else {
+            content
+        }
+    }
+}
+
+enum DuoSheetMetrics {
+    /// The sheet's own corner, set explicitly on the Duo so the content's
+    /// rounded corner beside the column matches it exactly.
+    static let cornerRadius: CGFloat = 32
+    /// Where the close button's top sits on screen, clear of the clock and the
+    /// Wi-Fi ring. Measured off the Duo by CardBoarding: closed, the ring ends
+    /// about 150 points down; open, about 90.
+    static func buttonTop(isOpen: Bool) -> CGFloat { isOpen ? 108 : 172 }
+    static let buttonSize: CGFloat = 44
+}
+
+/// The close button, in the column under the clock.
+private struct DuoSheetCloseRail: View {
+    let column: SideColumn
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        GeometryReader { proxy in
+            // The sheet starts part-way down the screen, so the button's place
+            // on screen is converted to the sheet's own coordinates.
+            let top = max(12, DuoSheetMetrics.buttonTop(isOpen: column.isOpen)
+                          - proxy.frame(in: .global).minY)
+            Button { dismiss() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(Color.raTextPrimary)
+                    .frame(width: DuoSheetMetrics.buttonSize, height: DuoSheetMetrics.buttonSize)
+                    .background(Color.raSurfaceRaised, in: Circle())
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close")
+            .frame(width: column.width)
+            .padding(.top, top)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+        }
+        .ignoresSafeArea()
+    }
+}
+
+/// A sheet's Done button, which the Duo's close button replaces.
+struct SheetDoneButton: View {
+    @Environment(\.sideColumn) private var column
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        if column == nil {
+            Button("Done") { dismiss() }
+        }
+    }
+}
+
+extension View {
+    /// A sheet's root: measures the Duo's column and, where there is one,
+    /// rounds the content beside it and puts a close button under the clock.
+    func duoSheet() -> some View { modifier(DuoSheet()) }
+}

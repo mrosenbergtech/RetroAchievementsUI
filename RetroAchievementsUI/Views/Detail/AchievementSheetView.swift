@@ -61,11 +61,11 @@ struct AchievementSheetView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
+                    SheetDoneButton()
                 }
             }
         }
-        .measuresSideColumn()
+        .duoSheet()
         .task { await loadComments() }
     }
 
