@@ -43,9 +43,15 @@ struct UserProfileView: View {
         // On the Duo's open screen: who they are on the left, what they have
         // been doing on the right.
         DuoTwoUp {
+            // The award counts join the header, so the left pane is not a
+            // header over empty space (Mike's photo of the profile, first Duo
+            // build: "looks silly").
             ScrollView {
-                header
-                    .padding(.bottom, 28)
+                VStack(spacing: 18) {
+                    header
+                    if let awards, profile != nil { awardsSummary(awards) }
+                }
+                .padding(.bottom, 28)
             }
             .scrollBounceBehavior(.basedOnSize)
         } trailing: {
@@ -84,7 +90,7 @@ struct UserProfileView: View {
                 } else {
                     if !recentAchievements.isEmpty { recentAchievementsSection }
                     if !recentGames.isEmpty { recentGamesSection }
-                    if let awards { awardsSummary(awards) }
+                    if includingHeader, let awards { awardsSummary(awards) }
                 }
             }
             .padding(.top, includingHeader ? 0 : 16)

@@ -249,3 +249,33 @@ extension View {
     /// rounds the content beside it and puts a close button under the clock.
     func duoSheet() -> some View { modifier(DuoSheet()) }
 }
+
+// MARK: - Keeping clear of the column
+
+/// Stops a tab's content at the column's edge (Mike's photo of the first Duo
+/// build: the profile's card carousels ran on under the clock and behind the
+/// tab bar, which iOS stands upright in the column on the open screen).
+///
+/// Horizontal carousels deliberately scroll edge to edge, into the safe area,
+/// which on a phone is only the screen's rounded corner. Beside the column
+/// that edge is the clock. The mask still reaches over the top, bottom and
+/// leading safe areas, so bars and backgrounds there are untouched. Without a
+/// column, nothing changes.
+struct DuoClearOfColumn: ViewModifier {
+    @Environment(\.sideColumn) private var column
+
+    func body(content: Content) -> some View {
+        if column != nil {
+            content.mask {
+                Rectangle().ignoresSafeArea(edges: [.top, .bottom, .leading])
+            }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    /// Keep this tab's content out of the Duo's column (`DuoClearOfColumn`).
+    func duoClearOfColumn() -> some View { modifier(DuoClearOfColumn()) }
+}

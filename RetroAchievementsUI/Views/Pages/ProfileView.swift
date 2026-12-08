@@ -41,6 +41,7 @@ struct ProfileView: View {
     /// Below this the decks stop shrinking and the page starts scrolling.
     private let minimumCardHeight: CGFloat = 132
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.sideColumn) private var sideColumn
 
     /// Upper bound on card width.
     ///
@@ -67,21 +68,11 @@ struct ProfileView: View {
 
     var body: some View {
         NavigationStack {
-            // On the Duo's open screen the header stands beside the decks
-            // instead of above them, so the decks get the screen's whole
-            // height, which is short there (about 600 points). Everywhere else
-            // this is the single page it always was.
-            DuoTwoUp {
-                ScrollView {
-                    header
-                        .padding(.vertical, 12)
-                }
-                .scrollBounceBehavior(.basedOnSize)
-            } trailing: {
-                fittedPage(includingHeader: false)
-            } stacked: {
-                fittedPage(includingHeader: true)
-            }
+            // On the Duo's open screen the header and the awards share the top
+            // row, so the two card decks below get the screen's full width and
+            // most of its short (about 600 point) height. Everywhere else this
+            // is the single page it always was.
+            fittedPage(duoBand: sideColumn?.isOpen == true)
             .background(Color.raSurface)
             .overlay(alignment: .top) {
                 // Data on screen but the last refresh failed: report it without
@@ -137,13 +128,26 @@ struct ProfileView: View {
             onOpenAchievements: { showAllAchievements = true })
     }
 
-    /// The page sized to fit the screen exactly: the header (unless it stands
-    /// beside the page on the Duo) and the decks dividing what is left.
-    private func fittedPage(includingHeader: Bool) -> some View {
+    /// The page sized to fit the screen exactly: the header and the decks
+    /// dividing what is left. With `duoBand`, the awards stand beside the
+    /// header instead of below it (Mike's photo of the first Duo build: the
+    /// header alone in a column of its own, over empty space, "looks silly").
+    private func fittedPage(duoBand: Bool) -> some View {
         GeometryReader { geo in
             ScrollView {
                 VStack(spacing: 10) {
-                    if includingHeader {
+                    if duoBand {
+                        HStack(alignment: .top, spacing: 8) {
+                            header
+                                .frame(width: DuoTwoUpMetrics.leadingWidth)
+                            if !isLoading, !network.hasNoProfileData {
+                                awardsSection
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.top, 4)
+                            }
+                        }
+                        .padding(.top, 8)
+                    } else {
                         header
                     }
 
@@ -158,12 +162,13 @@ struct ProfileView: View {
                             openSettings: { showSettings = true }
                         )
                         .frame(minHeight: geo.size.height * 0.5)
+                    } else if duoBand {
+                        cardDecks
                     } else {
-                        decks
+                        awardsSection
+                        cardDecks
                     }
                 }
-                // Beside the header there is no header to clear the top for.
-                .padding(.top, includingHeader ? 0 : 12)
                 // Breathing room so the last deck doesn't sit flush against
                 // the tab bar. Inside the minHeight frame, so the flexible
                 // rows give this height up rather than overflowing.
@@ -186,7 +191,7 @@ struct ProfileView: View {
     // MARK: - Decks
 
     @ViewBuilder
-    private var decks: some View {
+    private var awardsSection: some View {
         // Omitted entirely for a user with no awards — an empty trophy shelf is
         // worse than no shelf, and the other two decks get the space.
         if hasAwards {
@@ -212,6 +217,10 @@ struct ProfileView: View {
             }
         }
 
+    }
+
+    @ViewBuilder
+    private var cardDecks: some View {
         deck("Recently Played", icon: "clock.arrow.circlepath") { width in
             RecentGamesView(hardcoreMode: $hardcoreMode,
                             showUnofficial: $showUnofficial,

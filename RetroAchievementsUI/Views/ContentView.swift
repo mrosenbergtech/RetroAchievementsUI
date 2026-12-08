@@ -43,18 +43,21 @@ struct ContentView: View {
                         webAPIKey: $webAPIKey,
                         shouldShowLoginSheet: $shouldShowLoginSheet,
                         selectedTab: $selectedTab)
+                .duoClearOfColumn()
                 .tabItem {
                     Label("Profile", systemImage: "person.circle")
                 }
                 .tag(1)
             
             CommunityView(hardcoreMode: $hardcoreMode)
+                .duoClearOfColumn()
                 .tabItem {
                     Label("Community", systemImage: "person.2")
                 }
                 .tag(5)
             
             MyGamesView(hardcoreMode: $hardcoreMode, showUnofficial: $showUnofficial)
+                .duoClearOfColumn()
                 .tabItem {
                     // "Games", not "My Games": five titles crowd iOS 26's
                     // floating tab bar, and the selected item's capsule
@@ -68,6 +71,7 @@ struct ContentView: View {
             // selected item's capsule from colliding with its neighbours on
             // iOS 26's floating tab bar.
             BrowseView(hardcoreMode: $hardcoreMode, showUnofficial: $showUnofficial)
+                .duoClearOfColumn()
                 .tabItem {
                     Label("Browse", systemImage: "square.grid.2x2")
                 }
