@@ -108,6 +108,33 @@ struct NetworkTests {
         #expect(subject.webAPIAuthenticated)
     }
 
+    @Test("One dropped connection is retried quietly, with no banner")
+    func droppedConnectionRecovers() async {
+        let subject = makeSubject()
+        let drops = MockURLProtocol.Counter(1)
+        MockURLProtocol.handler = { request in
+            if drops.decrementIfPositive() { throw URLError(.networkConnectionLost) }
+            return (MockURLProtocol.response(request.url!), Fixtures.userAwards)
+        }
+
+        await subject.getAwards()
+
+        #expect(subject.lastError == nil)
+        #expect(subject.awards != nil)
+        #expect(MockURLProtocol.callCount(containing: "API_GetUserAwards") == 2)
+    }
+
+    @Test("A connection that keeps breaking is reported after one retry")
+    func brokenConnectionIsReported() async {
+        let subject = makeSubject()
+        MockURLProtocol.handler = { _ in throw URLError(.secureConnectionFailed) }
+
+        await subject.getAwards()
+
+        #expect(subject.lastError?.title == "Something Went Wrong")
+        #expect(MockURLProtocol.callCount(containing: "API_GetUserAwards") == 2)
+    }
+
     // MARK: - Request shape
 
     @Test("Each fetcher calls its documented endpoint with the expected parameters")

@@ -328,7 +328,7 @@ class Network: ObservableObject {
     nonisolated func makeAPICall(url: URL) async -> Result<Data, RANetworkError> {
         let request = URLRequest(url: url)
         do {
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await dataRetryingDroppedConnection(for: request)
             guard let httpResponse = response as? HTTPURLResponse else {
                 return .failure(.transport("The server sent an invalid response."))
             }
@@ -349,6 +349,22 @@ class Network: ObservableObject {
             }
         } catch {
             return .failure(.from(error))
+        }
+    }
+
+    /// One quiet second try when the connection itself broke.
+    ///
+    /// The profile page sends seven requests at once, and a single one dropped
+    /// mid-flight was enough to put "Something Went Wrong" over a page that had
+    /// otherwise loaded. Every call here is a GET, so repeating one is safe.
+    nonisolated private func dataRetryingDroppedConnection(
+        for request: URLRequest
+    ) async throws -> (Data, URLResponse) {
+        do {
+            return try await session.data(for: request)
+        } catch let error as URLError where RANetworkError.isDroppedConnection(error) {
+            try await Task.sleep(nanoseconds: UInt64(retryBaseDelay * 1_000_000_000))
+            return try await session.data(for: request)
         }
     }
 

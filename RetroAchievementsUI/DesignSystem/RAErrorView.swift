@@ -75,9 +75,19 @@ struct RAErrorBanner: View {
         HStack(spacing: 10) {
             Image(systemName: error.systemImage)
                 .font(.system(size: 13, weight: .semibold))
-            Text(error.title)
-                .font(.raCaption.weight(.semibold))
-                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(error.title)
+                    .font(.raCaption.weight(.semibold))
+                    .lineLimit(1)
+                // The other titles name their cause. This one does not, so the
+                // system's own description goes under it.
+                if case .transport = error {
+                    Text(error.message)
+                        .font(.raCaption)
+                        .foregroundStyle(Color.raTextSecondary)
+                        .lineLimit(2)
+                }
+            }
 
             Spacer(minLength: 4)
 

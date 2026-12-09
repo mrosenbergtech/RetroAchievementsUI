@@ -112,6 +112,20 @@ enum RANetworkError: Error, Equatable {
         }
     }
 
+    /// Whether a fresh attempt is likely to succeed where this one broke: the
+    /// connection dropped or garbled, as opposed to there being none, the
+    /// server being unreachable or slow, or the request being cancelled.
+    static func isDroppedConnection(_ error: URLError) -> Bool {
+        switch error.code {
+        case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff,
+             .timedOut, .cancelled,
+             .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
+            return false
+        default:
+            return true
+        }
+    }
+
     /// Maps a URLSession failure onto a case the UI can explain.
     static func from(_ error: Error) -> RANetworkError {
         guard let urlError = error as? URLError else {
