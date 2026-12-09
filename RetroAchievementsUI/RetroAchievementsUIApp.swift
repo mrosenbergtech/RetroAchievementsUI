@@ -69,6 +69,16 @@ struct RetroAchievementsUIApp: App {
             // single call site.
             .preferredColorScheme(appearance.colorScheme)
             .task {
+                #if DEBUG
+                // `-shots-login`: the App Store screenshot run (DuoShotsUITests)
+                // signs in with DebugCredentials.swift, which Xcode Cloud's
+                // screenshot workflow writes from its secret variables
+                // (ci_scripts/ci_post_clone.sh). Debug builds only.
+                if CommandLine.arguments.contains("-shots-login") {
+                    webAPIUsername = debugWebAPIUsername
+                    webAPIKey = debugWebAPIKey
+                }
+                #endif
                 // A new device gets the username from iCloud Keychain, where
                 // @AppStorage — which is per-device — has nothing.
                 if webAPIUsername.isEmpty,

@@ -78,6 +78,24 @@ struct ContentView: View {
                 .tag(3)
         }
         .environment(\.selectedGameID, $selectedGameID)
+        #if DEBUG
+        // The App Store screenshot run (DuoShotsUITests) opens a page by launch
+        // argument: `-shots.tab <tag>` and `-shots.game <game id>`. A launch
+        // argument lands in UserDefaults' argument domain for this run only.
+        .onAppear {
+            let defaults = UserDefaults.standard
+            if defaults.object(forKey: "shots.tab") != nil {
+                selectedTab = defaults.integer(forKey: "shots.tab")
+            }
+            if defaults.object(forKey: "shots.game") != nil {
+                let game = defaults.integer(forKey: "shots.game")
+                Task {
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    selectedGameID = GameSheetItem(id: game)
+                }
+            }
+        }
+        #endif
         // The iPhone Duo's column, for the screens that lay out beside it
         // (SideColumn.swift). Nil on every other device.
         .measuresSideColumn()
