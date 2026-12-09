@@ -86,6 +86,13 @@ struct RetroAchievementsUIApp: App {
                     webAPIUsername = synced
                 }
                 await network.authenticateCredentials(webAPIUsername: webAPIUsername, webAPIKey: webAPIKey)
+                #if DEBUG
+                // `-shots.pin <username>`: pin a player, so the screenshot run's
+                // Community page has someone on it. A fresh simulator has none.
+                if let player = UserDefaults.standard.string(forKey: "shots.pin") {
+                    network.pinUser(player)
+                }
+                #endif
             }
     }
 }

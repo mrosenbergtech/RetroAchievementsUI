@@ -27,6 +27,12 @@ final class DuoShotsUITests: XCTestCase {
         ("3-friends", ["-shots.tab", "5"], 20),
     ]
 
+    /// On every launch. The store set is dark, and the Duo simulator ignores
+    /// `XCUIDevice.appearance`, so the app's own Appearance setting is forced.
+    /// The pinned player is the one on the live iPhone page.
+    private static let common = ["-shots-login", "-appearance", "dark",
+                                 "-shots.pin", "SamuraiGoroh"]
+
     override func setUp() {
         continueAfterFailure = true
     }
@@ -37,19 +43,17 @@ final class DuoShotsUITests: XCTestCase {
             throw XCTSkip("Duo screenshots only (this is \(device.isEmpty ? "not a simulator" : device))")
         }
 
-        XCUIDevice.shared.appearance = .dark
-
         // Warm once: the first launch signs in and syncs, and would photograph
         // the loading skeleton.
         let warm = XCUIApplication()
-        warm.launchArguments += ["-shots-login"]
+        warm.launchArguments += Self.common
         warm.launch()
         sleep(30)
         warm.terminate()
 
         for (name, arguments, settle) in Self.pages {
             let app = XCUIApplication()
-            app.launchArguments += ["-shots-login"] + arguments
+            app.launchArguments += Self.common + arguments
             app.launch()
             sleep(settle)
             for (index, screen) in XCUIScreen.screens.enumerated() {
