@@ -181,8 +181,13 @@ private struct DuoSheetChrome: ViewModifier {
     func body(content: Content) -> some View {
         if let column {
             content
-                .clipShape(UnevenRoundedRectangle(topTrailingRadius: DuoSheetMetrics.cornerRadius,
-                                                  style: .continuous))
+                // A mask, not `clipShape`: a clip stops at the safe area, which
+                // cut the list off short of the sheet's bottom edge.
+                .mask {
+                    UnevenRoundedRectangle(topTrailingRadius: DuoSheetMetrics.cornerRadius,
+                                           style: .continuous)
+                        .ignoresSafeArea(edges: [.top, .bottom, .leading])
+                }
                 .overlay { DuoSheetCloseRail(column: column) }
                 .presentationCornerRadius(DuoSheetMetrics.cornerRadius)
                 .presentationBackground(Color.raSurface)
@@ -259,8 +264,9 @@ extension View {
 /// Horizontal carousels deliberately scroll edge to edge, into the safe area,
 /// which on a phone is only the screen's rounded corner. Beside the column
 /// that edge is the clock. The mask still reaches over the top, bottom and
-/// leading safe areas, so bars and backgrounds there are untouched. Without a
-/// column, nothing changes.
+/// leading safe areas, so bars and backgrounds there are untouched. The column
+/// itself is painted the page's own surface; unpainted, it showed the window's
+/// white (or black) beside it. Without a column, nothing changes.
 struct DuoClearOfColumn: ViewModifier {
     @Environment(\.sideColumn) private var column
 
@@ -269,6 +275,7 @@ struct DuoClearOfColumn: ViewModifier {
             content.mask {
                 Rectangle().ignoresSafeArea(edges: [.top, .bottom, .leading])
             }
+            .background { Color.raSurface.ignoresSafeArea() }
         } else {
             content
         }
@@ -278,4 +285,35 @@ struct DuoClearOfColumn: ViewModifier {
 extension View {
     /// Keep this tab's content out of the Duo's column (`DuoClearOfColumn`).
     func duoClearOfColumn() -> some View { modifier(DuoClearOfColumn()) }
+}
+
+// MARK: - List margins
+
+/// An inset-grouped list takes the larger of its own margin and the safe area,
+/// so beside the column its rows ran right up to the clock's strip. This adds
+/// the margin back, on that side only. Zero without a column.
+struct DuoListMargin: ViewModifier {
+    /// False for a list that isn't beside the column on the open screen: the
+    /// left pane of two, or one centred at a readable width.
+    let whenOpen: Bool
+    @Environment(\.sideColumn) private var column
+
+    /// The margin the system gives the same rows on their leading side.
+    static let margin: CGFloat = 20
+
+    func body(content: Content) -> some View {
+        content.safeAreaPadding(.trailing, Self.trailing(column: column, whenOpen: whenOpen))
+    }
+
+    static func trailing(column: SideColumn?, whenOpen: Bool) -> CGFloat {
+        guard let column, !column.isOpen || whenOpen else { return 0 }
+        return margin
+    }
+}
+
+extension View {
+    /// Keep an inset-grouped list's rows off the Duo's column.
+    func duoListMargin(whenOpen: Bool = true) -> some View {
+        modifier(DuoListMargin(whenOpen: whenOpen))
+    }
 }

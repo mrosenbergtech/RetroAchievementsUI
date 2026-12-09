@@ -69,6 +69,7 @@ struct AwardCardDetailView: View {
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
+            .duoListMargin(whenOpen: false)
             .duoReadableWidth()
             .background(Color.raSurface)
             .navigationBarTitleDisplayMode(.inline)

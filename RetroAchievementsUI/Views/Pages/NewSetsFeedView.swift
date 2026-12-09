@@ -80,6 +80,7 @@ struct NewSetsFeedView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
+        .duoListMargin()
         .background(Color.raSurface)
         .overlay {
             if isLoading && !network.setClaimsLoaded { ProgressView() }

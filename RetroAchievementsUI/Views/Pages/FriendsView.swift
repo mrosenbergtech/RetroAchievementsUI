@@ -80,6 +80,7 @@ struct FriendsListView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
+        .duoListMargin(whenOpen: false)
         .background(Color.raSurface)
         .overlay {
             if isLoading && isEmpty { ProgressView() }

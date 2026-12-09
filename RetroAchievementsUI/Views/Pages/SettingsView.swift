@@ -44,6 +44,7 @@ struct SettingsView: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            .duoListMargin(whenOpen: false)
             .duoReadableWidth()
             .background(Color.raSurface)
             .navigationTitle("Settings")

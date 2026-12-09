@@ -83,6 +83,7 @@ struct AchievementSheetView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
+        .duoListMargin()
     }
 
     // MARK: - Card

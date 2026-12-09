@@ -84,6 +84,7 @@ struct SearchResultsView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
+        .duoListMargin()
     }
 
     private var syncing: some View {
