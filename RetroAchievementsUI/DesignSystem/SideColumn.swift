@@ -184,7 +184,10 @@ private struct DuoSheetChrome: ViewModifier {
                 // A mask, not `clipShape`: a clip stops at the safe area, which
                 // cut the list off short of the sheet's bottom edge.
                 .mask {
-                    UnevenRoundedRectangle(topTrailingRadius: DuoSheetMetrics.cornerRadius,
+                    // Both corners beside the column: the sheet itself only
+                    // rounds the two on the far side.
+                    UnevenRoundedRectangle(bottomTrailingRadius: DuoSheetMetrics.cornerRadius,
+                                           topTrailingRadius: DuoSheetMetrics.cornerRadius,
                                            style: .continuous)
                         .ignoresSafeArea(edges: [.top, .bottom, .leading])
                 }
