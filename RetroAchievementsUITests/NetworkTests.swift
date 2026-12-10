@@ -124,6 +124,19 @@ struct NetworkTests {
         #expect(MockURLProtocol.callCount(containing: "API_GetUserAwards") == 2)
     }
 
+    @Test("A request the app gave up on is not reported, or retried")
+    func cancelledRequestIsQuiet() async {
+        let subject = makeSubject()
+        MockURLProtocol.handler = { _ in throw URLError(.cancelled) }
+
+        // What closing a game sheet before it loads amounts to.
+        await subject.getGameSummary(gameID: 10003)
+
+        #expect(subject.lastError == nil)
+        #expect(MockURLProtocol.callCount(containing: "API_GetGameInfoAndUserProgress") == 1)
+        #expect(RANetworkError.from(CancellationError()) == .cancelled)
+    }
+
     @Test("A connection that keeps breaking is reported after one retry")
     func brokenConnectionIsReported() async {
         let subject = makeSubject()

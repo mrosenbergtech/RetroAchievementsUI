@@ -209,6 +209,7 @@ class Network: ObservableObject {
     /// success made the surviving error depend on which request happened to
     /// finish last.
     private func record(_ error: RANetworkError) {
+        guard let error = error.reportable else { return }
         guard let existing = lastError else {
             lastError = error
             return
@@ -431,7 +432,7 @@ class Network: ObservableObject {
             self.authenticatedWebAPIUsername = webAPIUsername
             self.authenticatedWebAPIKey = webAPIKey
             self.webAPIAuthenticated = !webAPIUsername.isEmpty && !webAPIKey.isEmpty
-            self.lastError = error
+            self.lastError = error.reportable
             self.initialWebAPIAuthenticationCheckComplete = true
             self.isFetching = false
         }
@@ -703,7 +704,7 @@ class Network: ObservableObject {
             self.commentsCache[achievementID] = decoded.results
             return nil
         case .failure(let error):
-            return error
+            return error.reportable
         }
     }
 
@@ -737,7 +738,7 @@ class Network: ObservableObject {
             self.otherProfileCache[key] = decoded
             return nil
         case .failure(let error):
-            return error
+            return error.reportable
         }
     }
 
@@ -772,19 +773,19 @@ class Network: ObservableObject {
         case .success(let decoded): self.otherProfileCache[key] = decoded
         // The profile is the one request this page cannot do without, so its
         // failure is the one worth reporting even if another also failed.
-        case .failure(let error): failure = error
+        case .failure(let error): failure = error.reportable
         }
         switch await awards {
         case .success(let decoded): self.otherAwardsCache[key] = decoded
-        case .failure(let error): failure = failure ?? error
+        case .failure(let error): failure = failure ?? error.reportable
         }
         switch await recentGames {
         case .success(let decoded): self.otherRecentGamesCache[key] = decoded
-        case .failure(let error): failure = failure ?? error
+        case .failure(let error): failure = failure ?? error.reportable
         }
         switch await recentAchievements {
         case .success(let decoded): self.otherRecentAchievementsCache[key] = decoded
-        case .failure(let error): failure = failure ?? error
+        case .failure(let error): failure = failure ?? error.reportable
         }
 
         return failure
@@ -816,7 +817,7 @@ class Network: ObservableObject {
             indexRarities(from: decoded)
             return nil
         case .failure(let error):
-            return error
+            return error.reportable
         }
     }
 
@@ -835,7 +836,7 @@ class Network: ObservableObject {
             self.followedUsersLoaded = true
             return nil
         case .failure(let error):
-            return error
+            return error.reportable
         }
     }
 
@@ -880,7 +881,7 @@ class Network: ObservableObject {
             self.achievementOfTheWeek = decoded
             return nil
         case .failure(let error):
-            return error
+            return error.reportable
         }
     }
 
@@ -910,11 +911,11 @@ class Network: ObservableObject {
 
         switch await completed {
         case .success(let decoded): self.completedSetClaims = decoded.asFeed()
-        case .failure(let error): failure = error
+        case .failure(let error): failure = error.reportable
         }
         switch await active {
         case .success(let decoded): self.activeSetClaims = decoded.asFeed()
-        case .failure(let error): failure = failure ?? error
+        case .failure(let error): failure = failure ?? error.reportable
         }
 
         // Loaded means "we have something to show", so a half-failure still

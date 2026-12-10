@@ -25,6 +25,10 @@ enum RANetworkError: Error, Equatable {
     case server(Int)
     /// The response arrived but did not match the expected shape.
     case decoding
+    /// The app itself gave the request up: a game sheet closed, or a tab left,
+    /// before its data arrived. Not a failure, and never shown — see
+    /// `reportable`.
+    case cancelled
     /// Anything else, carrying the system's description.
     case transport(String)
 
@@ -38,6 +42,7 @@ enum RANetworkError: Error, Equatable {
         case .rateLimited:  return "Too Many Requests"
         case .server:       return "RetroAchievements Is Unavailable"
         case .decoding:     return "Unexpected Response"
+        case .cancelled:    return "Cancelled"
         case .transport:    return "Something Went Wrong"
         }
     }
@@ -56,6 +61,8 @@ enum RANetworkError: Error, Equatable {
             return "The server responded with an error (\(code)). This is usually temporary."
         case .decoding:
             return "The server sent something this version of the app couldn't read."
+        case .cancelled:
+            return "The request was cancelled."
         case .transport(let description):
             return description
         }
@@ -69,6 +76,7 @@ enum RANetworkError: Error, Equatable {
         case .rateLimited:  return "hourglass"
         case .server:       return "exclamationmark.icloud"
         case .decoding:     return "questionmark.square.dashed"
+        case .cancelled:    return "xmark.circle"
         case .transport:    return "exclamationmark.triangle"
         }
     }
@@ -93,6 +101,16 @@ enum RANetworkError: Error, Equatable {
         self != .rateLimited
     }
 
+    /// This error if there is anything to tell the user, nil if the app simply
+    /// stopped asking.
+    ///
+    /// Views load in `.task`, which cancels its request when the view goes
+    /// away. Closing a game sheet early therefore used to leave "Something Went
+    /// Wrong: cancelled" over the Profile page, which had loaded perfectly.
+    var reportable: RANetworkError? {
+        self == .cancelled ? nil : self
+    }
+
     /// Ranking used when several concurrent requests fail at once, so the
     /// banner reports the most actionable cause rather than whichever landed
     /// last. A rejected key outranks a flaky connection.
@@ -109,6 +127,7 @@ enum RANetworkError: Error, Equatable {
         case .decoding:     return 2
         case .transport:    return 2
         case .rateLimited:  return 1
+        case .cancelled:    return 0
         }
     }
 
@@ -128,11 +147,14 @@ enum RANetworkError: Error, Equatable {
 
     /// Maps a URLSession failure onto a case the UI can explain.
     static func from(_ error: Error) -> RANetworkError {
+        if error is CancellationError { return .cancelled }
         guard let urlError = error as? URLError else {
             return .transport(error.localizedDescription)
         }
 
         switch urlError.code {
+        case .cancelled:
+            return .cancelled
         case .notConnectedToInternet, .networkConnectionLost,
              .dataNotAllowed, .internationalRoamingOff:
             return .offline
