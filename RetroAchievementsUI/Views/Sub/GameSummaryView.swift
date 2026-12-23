@@ -17,28 +17,40 @@ struct GameSummaryView: View {
 
     /// Floors the skeleton so a cached game doesn't flash content into place.
     @State private var showSkeleton: Bool = true
+    /// Why the game could not be loaded. Without it a failure of any kind left
+    /// the skeleton up forever.
+    @State private var loadError: RANetworkError?
     @State private var selectedAchievement: Achievement?
 
     var body: some View {
         Group {
             if let gameSummary = network.gameSummaryCache[gameID], !showSkeleton {
                 content(gameSummary)
+            } else if let loadError {
+                RAErrorView(error: loadError, retry: { await load() })
             } else {
                 skeleton
             }
         }
         .background(Color.raSurface)
         .animation(.easeInOut(duration: 0.3), value: showSkeleton)
-        .task {
+        .task { await load() }
+    }
+
+    private func load() async {
+        if network.gameSummaryCache[gameID] == nil {
+            let failure = await network.getGameSummary(gameID: gameID)
             if network.gameSummaryCache[gameID] == nil {
-                await network.getGameSummary(gameID: gameID)
-            } else {
-                // Already cached — a short beat still reads better than a snap.
-                try? await Task.sleep(nanoseconds: 250_000_000)
+                withAnimation { loadError = failure }
+                return
             }
-            withAnimation { showSkeleton = false }
-            openInitialAchievementIfNeeded()
+        } else {
+            // Already cached — a short beat still reads better than a snap.
+            try? await Task.sleep(nanoseconds: 250_000_000)
         }
+        loadError = nil
+        withAnimation { showSkeleton = false }
+        openInitialAchievementIfNeeded()
     }
 
     // MARK: - Content

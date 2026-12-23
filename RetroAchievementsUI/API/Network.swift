@@ -674,15 +674,42 @@ class Network: ObservableObject {
         }
     }
 
-    func getGameSummary(gameID: Int) async {
+    /// Game summaries being fetched, by game ID.
+    private var gameSummaryTasks: [Int: Task<RANetworkError?, Never>] = [:]
+
+    /// One game, with the signed-in user's progress on it.
+    ///
+    /// The request runs in its own task rather than the caller's, and callers
+    /// asking for the same game share it. A view's `.task` is cancelled when
+    /// SwiftUI rebuilds the view, which happens to every sheet on the Duo as
+    /// its column is measured, and that used to throw the request away.
+    ///
+    /// - Returns: the failure, if any, so the game sheet can show its own
+    ///   error. It is not recorded in `lastError`: one game failing to load is
+    ///   not a reason to tell the user their profile is broken.
+    @discardableResult
+    func getGameSummary(gameID: Int) async -> RANetworkError? {
+        if let running = gameSummaryTasks[gameID] { return await running.value }
+
+        let task = Task { @MainActor in
+            let failure = await self.fetchGameSummary(gameID: gameID)
+            self.gameSummaryTasks[gameID] = nil
+            return failure
+        }
+        gameSummaryTasks[gameID] = task
+        return await task.value
+    }
+
+    private func fetchGameSummary(gameID: Int) async -> RANetworkError? {
         let auth = buildAuthenticationString(username: authenticatedWebAPIUsername, key: authenticatedWebAPIKey)
         let url = URL(string: "https://retroachievements.org/API/API_GetGameInfoAndUserProgress.php?\(auth)&g=\(gameID)&u=\(self.authenticatedWebAPIUsername)&a=1")
         switch await fetch(url, as: GameSummary.self) {
         case .success(let decoded):
-            self.gameSummaryCache[decoded.id] = decoded
+            self.gameSummaryCache[gameID] = decoded
             indexRarities(from: decoded)
+            return nil
         case .failure(let error):
-            record(error)
+            return error
         }
     }
 

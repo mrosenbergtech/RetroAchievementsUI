@@ -132,3 +132,49 @@ extension GameSummary {
         return "\(hours)h \(minutes)m"
     }
 }
+
+// MARK: - Decoding
+
+extension GameSummary {
+    /// Written out so that a count nobody has filled in yet does not fail the
+    /// whole game. RetroAchievements sends null for a game's player and
+    /// achievement counts until it has worked them out, which is the case for
+    /// sets nobody has played.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        title = try c.decode(String.self, forKey: .title)
+        consoleID = try c.decode(Int.self, forKey: .consoleID)
+        forumTopicID = try c.decodeIfPresent(Int.self, forKey: .forumTopicID)
+        flags = try c.decodeIfPresent(Int.self, forKey: .flags)
+        imageIcon = try c.decodeIfPresent(String.self, forKey: .imageIcon) ?? ""
+        imageTitle = try c.decodeIfPresent(String.self, forKey: .imageTitle) ?? ""
+        imageIngame = try c.decodeIfPresent(String.self, forKey: .imageIngame) ?? ""
+        imageBoxArt = try c.decodeIfPresent(String.self, forKey: .imageBoxArt) ?? ""
+        publisher = try c.decodeIfPresent(String.self, forKey: .publisher)
+        developer = try c.decodeIfPresent(String.self, forKey: .developer)
+        genre = try c.decodeIfPresent(String.self, forKey: .genre)
+        released = try c.decodeIfPresent(String.self, forKey: .released)
+        isFinal = try c.decodeIfPresent(Bool.self, forKey: .isFinal) ?? false
+        richPresencePatch = try c.decodeIfPresent(String.self, forKey: .richPresencePatch) ?? ""
+        playersTotal = try c.decodeIfPresent(Int.self, forKey: .playersTotal)
+        achievementsPublished = try c.decodeIfPresent(Int.self, forKey: .achievementsPublished)
+        pointsTotal = try c.decodeIfPresent(Int.self, forKey: .pointsTotal)
+        guideURL = try c.decodeIfPresent(String.self, forKey: .guideURL)
+        consoleName = try c.decode(String.self, forKey: .consoleName)
+        parentGameID = try c.decodeIfPresent(Int.self, forKey: .parentGameID)
+        numDistinctPlayers = try c.decodeIfPresent(Int.self, forKey: .numDistinctPlayers) ?? 0
+        achievements = try c.decode([String: Achievement].self, forKey: .achievements)
+        numAchievements = try c.decodeIfPresent(Int.self, forKey: .numAchievements)
+            ?? achievements.count
+        numAwardedToUser = try c.decodeIfPresent(Int.self, forKey: .numAwardedToUser) ?? 0
+        numAwardedToUserHardcore = try c.decodeIfPresent(Int.self, forKey: .numAwardedToUserHardcore) ?? 0
+        numDistinctPlayersCasual = try c.decodeIfPresent(Int.self, forKey: .numDistinctPlayersCasual) ?? 0
+        numDistinctPlayersHardcore = try c.decodeIfPresent(Int.self, forKey: .numDistinctPlayersHardcore) ?? 0
+        userCompletion = try c.decodeIfPresent(String.self, forKey: .userCompletion) ?? "0.00%"
+        userCompletionHardcore = try c.decodeIfPresent(String.self, forKey: .userCompletionHardcore) ?? "0.00%"
+        userTotalPlaytime = try c.decodeIfPresent(Int.self, forKey: .userTotalPlaytime)
+        highestAwardKind = try c.decodeIfPresent(String.self, forKey: .highestAwardKind)
+        highestAwardDate = try c.decodeIfPresent(String.self, forKey: .highestAwardDate)
+    }
+}

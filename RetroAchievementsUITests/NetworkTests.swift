@@ -137,6 +137,56 @@ struct NetworkTests {
         #expect(RANetworkError.from(CancellationError()) == .cancelled)
     }
 
+    @Test("A game that fails to load says why, and leaves the profile alone")
+    func gameSummaryFailureIsReturned() async {
+        let subject = makeSubject()
+        MockURLProtocol.respondAlways(with: Data(), status: 500)
+
+        let failure = await subject.getGameSummary(gameID: 11278)
+
+        #expect(failure == .server(500))
+        #expect(subject.gameSummaryCache[11278] == nil)
+        #expect(subject.lastError == nil)
+
+        // And trying again works.
+        MockURLProtocol.route(fullRoutes)
+        #expect(await subject.getGameSummary(gameID: 11278) == nil)
+        #expect(subject.gameSummaryCache[11278] != nil)
+    }
+
+    @Test("A game still loads when the view that asked for it is rebuilt")
+    func gameSummarySurvivesCancelledCaller() async {
+        let subject = makeSubject()
+        let routes = fullRoutes
+        MockURLProtocol.route(routes)
+
+        let first = Task { await subject.getGameSummary(gameID: 11278) }
+        first.cancel()
+        let failure = await subject.getGameSummary(gameID: 11278)
+        _ = await first.value
+
+        #expect(failure == nil)
+        #expect(subject.gameSummaryCache[11278] != nil)
+        #expect(MockURLProtocol.callCount(containing: "API_GetGameInfoAndUserProgress") == 1)
+    }
+
+    @Test("A game nobody has played yet still decodes")
+    func gameWithNullCounts() async throws {
+        var text = String(decoding: Fixtures.gameInfoAndUserProgress, as: UTF8.self)
+        for (field, value) in [("NumDistinctPlayers", "1000"), ("NumAwarded", "900"),
+                               ("NumAwardedHardcore", "700")] {
+            let before = "\"\(field)\": \(value)"
+            #expect(text.contains(before))
+            text = text.replacingOccurrences(of: before, with: "\"\(field)\": null")
+        }
+
+        let summary = try JSONDecoder().decode(GameSummary.self, from: Data(text.utf8))
+
+        #expect(summary.numDistinctPlayers == 0)
+        #expect(summary.achievements["12345"]?.numAwarded == 0)
+        #expect(summary.achievements["12345"]?.title == "Bob-omb Battlefield")
+    }
+
     @Test("A connection that keeps breaking is reported after one retry")
     func brokenConnectionIsReported() async {
         let subject = makeSubject()
