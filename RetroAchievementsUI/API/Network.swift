@@ -193,6 +193,13 @@ class Network: ObservableObject {
     // Tracks the long-running background game list synchronization
     @Published var isFetchingFullGameList: Bool = false
     @Published var syncProgressPercentage: Double = 0.0
+
+    /// Why the last game-list sync stopped short, nil once one succeeds.
+    ///
+    /// Kept apart from `lastError`, which belongs to the profile. A sync that
+    /// ends with `gameList` still empty always sets this, so Browse can tell
+    /// "still loading" from "stopped" instead of spinning forever.
+    @Published private(set) var gameListError: RANetworkError? = nil
     
     // MARK: - Private State
     private var authenticatedWebAPIKey: String = ""
@@ -250,13 +257,18 @@ class Network: ObservableObject {
         self.isFetchingFullGameList = false
         self.syncProgressPercentage = 0.0
         self.lastError = nil
+        self.gameListError = nil
     }
 
+    /// Downloads the catalogue again, however fresh the cached copy is.
+    ///
+    /// The old list stays on disk and on screen until its replacement has
+    /// arrived. This used to delete it first, so a refresh that failed left
+    /// Browse and search with nothing.
     func refreshGameList() async {
-        store.clearAll()
-        self.gameList = []
-        await self.getGameConsoles()
-        await self.getRAGameList()
+        store.clear(.rarityIndex)
+        store.clear(.recentWindow)
+        await syncGameList(ignoringCache: true)
     }
     
     // MARK: - Orchestration
@@ -308,11 +320,48 @@ class Network: ObservableObject {
 
     private var gameListSyncTask: Task<Void, Never>?
 
-    private func startGameListSyncIfNeeded() {
-        guard gameListSyncTask == nil else { return }
-        gameListSyncTask = Task { @MainActor in
-            await self.getRAGameList()
+    @discardableResult
+    private func startGameListSyncIfNeeded(ignoringCache: Bool = false) -> Task<Void, Never> {
+        if let running = gameListSyncTask { return running }
+        let task = Task { @MainActor in
+            if ignoringCache { await self.getGameConsoles(ignoringCache: true) }
+            await self.getRAGameList(ignoringCache: ignoringCache)
             self.gameListSyncTask = nil
+        }
+        gameListSyncTask = task
+        return task
+    }
+
+    private func syncGameList(ignoringCache: Bool = false) async {
+        await startGameListSyncIfNeeded(ignoringCache: ignoringCache).value
+    }
+
+    /// Makes sure Browse and search have a catalogue, or a reason why not.
+    ///
+    /// The sync otherwise only starts after a profile load, so one that failed
+    /// — or never started, because the app launched offline — was not tried
+    /// again until something reloaded the profile. Runs whenever Browse
+    /// appears, and from its Try Again button; costs nothing once loaded.
+    func loadGameListIfNeeded() async {
+        guard webAPIAuthenticated else { return }
+        showCachedCatalogue()
+        guard consolesCache == nil || gameList.isEmpty || gameListError != nil else { return }
+
+        // A profile load fetches the console list and starts the sync itself.
+        if let profileLoad = activeProfileTask { await profileLoad.value }
+        await syncGameList()
+    }
+
+    /// Puts whatever is on disk on screen, however old. A week-old catalogue
+    /// is still searchable; an empty one is a spinner.
+    private func showCachedCatalogue() {
+        if consolesCache == nil,
+           let cached = store.load(.consoleList, as: [Console].self) {
+            self.consolesCache = Consoles(consoles: cached)
+        }
+        if gameList.isEmpty,
+           let cached = store.load(.gameList, as: [GameListGame].self) {
+            self.gameList = cached
         }
     }
 
@@ -439,56 +488,110 @@ class Network: ObservableObject {
     }
 
     // MARK: - Game List Fetching
-    func getRAGameList() async {
-        if let cached = store.load(.gameList, as: [GameListGame].self, ttl: GameListStore.gameListTTL) {
+    func getRAGameList(ignoringCache: Bool = false) async {
+        if !ignoringCache,
+           let cached = store.load(.gameList, as: [GameListGame].self, ttl: GameListStore.gameListTTL) {
             self.gameList = cached
+            self.gameListError = nil
             return
         }
 
-        guard let consoles = self.consolesCache?.consoles else { return }
-        self.isFetchingFullGameList = true
+        // Expired: keep showing the old list while the new one downloads.
+        showCachedCatalogue()
+
+        self.gameListError = nil
         self.syncProgressPercentage = 0.0
-        
+        self.isFetchingFullGameList = true
+        defer { self.isFetchingFullGameList = false }
+
+        var consoleFailure: RANetworkError?
+        if consolesCache == nil { consoleFailure = await getGameConsoles() }
+        guard let consoles = self.consolesCache?.consoles else {
+            self.gameListError = consoleFailure?.reportable ?? Self.emptyGameListError
+            return
+        }
+
         let authString = buildAuthenticationString(username: authenticatedWebAPIUsername, key: authenticatedWebAPIKey)
         var finalAccumulatedList: [GameListGame] = []
-        let batchSize = 8
+        var failedConsoleIDs: Set<Int> = []
+        var failure: RANetworkError?
+        var stoppedEarly = false
+        var throttledBatches = 0
+        // Small batches with a pause between them. Eight at a time, back to
+        // back, used up the account's request allowance, so the first game
+        // opened after an update was throttled.
+        let batchSize = 4
         
         for i in stride(from: 0, to: consoles.count, by: batchSize) {
+            // A game somebody is waiting to see goes first.
+            while let waiting = gameSummaryTasks.values.first { _ = await waiting.value }
+
             let end = min(i + batchSize, consoles.count)
             let batch = Array(consoles[i..<end])
             
-            let fetchedBatch = await withTaskGroup(of: [GameListGame]?.self) { group in
+            let results = await withTaskGroup(
+                of: (Int, Result<[GameListGame], RANetworkError>).self
+            ) { group in
                 for console in batch {
                     group.addTask {
                         let urlString = "https://retroachievements.org/API/API_GetGameList.php?\(authString)&i=\(console.id)&f=1"
-                        // One console failing must not abandon the whole sync.
-                        return try? await self.fetch(URL(string: urlString),
-                                                     as: [GameListGame].self).get()
+                        return (console.id, await self.fetch(URL(string: urlString),
+                                                             as: [GameListGame].self))
                     }
                 }
                 
-                var batchCollection: [GameListGame] = []
-                for await consoleGames in group {
-                    if let games = consoleGames {
-                        batchCollection.append(contentsOf: games)
-                    }
-                }
-                return batchCollection
+                var collected: [(Int, Result<[GameListGame], RANetworkError>)] = []
+                for await result in group { collected.append(result) }
+                return collected
             }
             
-            finalAccumulatedList.append(contentsOf: fetchedBatch)
+            // One console failing must not abandon the whole sync.
+            var batchFailures: [RANetworkError] = []
+            for (consoleID, result) in results {
+                switch result {
+                case .success(let games):
+                    finalAccumulatedList.append(contentsOf: games)
+                case .failure(let error):
+                    failedConsoleIDs.insert(consoleID)
+                    batchFailures.append(error)
+                    if error.severity > (failure?.severity ?? -1) { failure = error }
+                }
+            }
+
+            // Every console in the batch failing is a lost connection or an
+            // outage, and each further batch could spend a minute timing out.
+            // Throttling clears by itself, so it gets a second chance.
+            let throttled = batchFailures.contains(.rateLimited)
+            throttledBatches = throttled ? throttledBatches + 1 : 0
+            if batchFailures.count == batch.count, !throttled || throttledBatches > 1 {
+                stoppedEarly = true
+                failedConsoleIDs.formUnion(consoles[i...].map(\.id))
+                break
+            }
+
             self.syncProgressPercentage = (Double(end) / Double(consoles.count)) * 100
             
-            try? await Task.sleep(nanoseconds: 100_000_000)
+            // Longer after a throttle, to let the allowance recover.
+            let pause = retryBaseDelay * (throttled ? 15 : 1)
+            try? await Task.sleep(nanoseconds: UInt64(pause * 1_000_000_000))
         }
         
         if !finalAccumulatedList.isEmpty {
+            // A console that failed keeps the games already known for it.
+            finalAccumulatedList += self.gameList.filter { failedConsoleIDs.contains($0.consoleID) }
             self.gameList = finalAccumulatedList
-            store.save(finalAccumulatedList, to: .gameList)
+            // A sync cut short is not cached as if it were a week's catalogue.
+            if !stoppedEarly { store.save(finalAccumulatedList, to: .gameList) }
         }
 
-        self.isFetchingFullGameList = false
+        if stoppedEarly || self.gameList.isEmpty {
+            self.gameListError = failure?.reportable ?? Self.emptyGameListError
+        }
     }
+
+    /// For a sync that ended with nothing and no error worth quoting.
+    private static let emptyGameListError =
+        RANetworkError.transport("The game library could not be downloaded.")
 
     // MARK: - Individual Data Fetchers
     func getProfile() async {
@@ -951,13 +1054,15 @@ class Network: ObservableObject {
         return failure
     }
 
-    func getGameConsoles() async {
+    @discardableResult
+    func getGameConsoles(ignoringCache: Bool = false) async -> RANetworkError? {
         // Console list shares the game list's TTL — it was previously cached
         // forever, so a newly supported console never appeared until the user
         // manually hit "Refresh Game List".
-        if let cached = store.load(.consoleList, as: [Console].self, ttl: GameListStore.gameListTTL) {
+        if !ignoringCache,
+           let cached = store.load(.consoleList, as: [Console].self, ttl: GameListStore.gameListTTL) {
             self.consolesCache = Consoles(consoles: cached)
-            return
+            return nil
         }
 
         let auth = buildAuthenticationString(username: authenticatedWebAPIUsername, key: authenticatedWebAPIKey)
@@ -966,8 +1071,10 @@ class Network: ObservableObject {
         case .success(let decoded):
             self.consolesCache = Consoles(consoles: decoded)
             store.save(decoded, to: .consoleList)
+            return nil
         case .failure(let error):
             record(error)
+            return error
         }
     }
 

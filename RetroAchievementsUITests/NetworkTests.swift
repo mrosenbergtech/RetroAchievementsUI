@@ -187,6 +187,82 @@ struct NetworkTests {
         #expect(summary.achievements["12345"]?.title == "Bob-omb Battlefield")
     }
 
+    // MARK: - Game list
+
+    @Test("A game list that cannot be downloaded says so, and can be retried")
+    func gameListFailureIsReported() async {
+        let subject = makeSubject()
+        var routes = fullRoutes
+        routes.removeValue(forKey: "API_GetGameList")   // 404s
+        MockURLProtocol.route(routes)
+        await subject.authenticateCredentials(webAPIUsername: "mrosen97", webAPIKey: "key")
+        await subject.awaitGameListSyncForTesting()
+
+        // Browse and search spin while the list is empty with no error.
+        #expect(subject.gameList.isEmpty)
+        #expect(subject.gameListError == .server(404))
+        #expect(subject.isFetchingFullGameList == false)
+
+        MockURLProtocol.route(fullRoutes)
+        await subject.loadGameListIfNeeded()
+        #expect(subject.gameList.isEmpty == false)
+        #expect(subject.gameListError == nil)
+    }
+
+    @Test("Launching offline and coming back online fills Browse")
+    func gameListLoadsAfterOfflineLaunch() async {
+        let subject = makeSubject()
+        MockURLProtocol.handler = { _ in throw URLError(.notConnectedToInternet) }
+        await subject.authenticateCredentials(webAPIUsername: "mrosen97", webAPIKey: "key")
+
+        await subject.loadGameListIfNeeded()
+        #expect(subject.consolesCache == nil)
+        #expect(subject.gameListError == .offline)
+
+        MockURLProtocol.route(fullRoutes)
+        await subject.loadGameListIfNeeded()
+        #expect(subject.consolesCache != nil)
+        #expect(subject.gameList.isEmpty == false)
+        #expect(subject.gameListError == nil)
+    }
+
+    @Test("A refresh that fails keeps the list it was replacing")
+    func failedRefreshKeepsGameList() async {
+        let subject = makeSubject()
+        MockURLProtocol.route(fullRoutes)
+        await subject.authenticateCredentials(webAPIUsername: "mrosen97", webAPIKey: "key")
+        await subject.awaitGameListSyncForTesting()
+        let before = subject.gameList
+        #expect(before.isEmpty == false)
+
+        MockURLProtocol.respondAlways(with: Data(), status: 500)
+        await subject.refreshGameList()
+
+        #expect(subject.gameList == before)
+        #expect(subject.gameListLastSynced != nil)
+        #expect(subject.isFetchingFullGameList == false)
+    }
+
+    @Test("A game list sync that stays throttled ends with a reason")
+    func throttledGameListEnds() async {
+        let subject = makeSubject()
+        var routes = fullRoutes
+        routes.removeValue(forKey: "API_GetGameList")
+        let served = routes
+        MockURLProtocol.handler = { request in
+            let url = request.url!
+            for (fragment, data) in served where url.absoluteString.contains(fragment) {
+                return (MockURLProtocol.response(url), data)
+            }
+            return (MockURLProtocol.response(url, status: 429), Data())
+        }
+        await subject.authenticateCredentials(webAPIUsername: "mrosen97", webAPIKey: "key")
+        await subject.awaitGameListSyncForTesting()
+
+        #expect(subject.gameListError == .rateLimited)
+        #expect(subject.isFetchingFullGameList == false)
+    }
+
     @Test("A connection that keeps breaking is reported after one retry")
     func brokenConnectionIsReported() async {
         let subject = makeSubject()

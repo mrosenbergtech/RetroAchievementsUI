@@ -24,7 +24,12 @@ struct ConsolesListView: View {
     var body: some View {
         Group {
             if network.consolesCache == nil {
-                loading
+                if let error = network.gameListError {
+                    RAErrorView(error: error,
+                                retry: { await network.loadGameListIfNeeded() })
+                } else {
+                    loading
+                }
             } else if network.isFetchingFullGameList && network.gameList.isEmpty {
                 firstSync
             } else {
@@ -33,7 +38,7 @@ struct ConsolesListView: View {
         }
         .background(Color.raSurface)
         .onChange(of: network.isFetchingFullGameList) { oldValue, newValue in
-            if oldValue && !newValue {
+            if oldValue && !newValue && network.gameListError == nil {
                 withAnimation { showSyncCompleteToast = true }
             }
         }

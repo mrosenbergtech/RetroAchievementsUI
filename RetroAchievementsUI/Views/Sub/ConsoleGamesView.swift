@@ -78,7 +78,10 @@ struct ConsoleGamesView: View {
 
     var body: some View {
         Group {
-            if network.gameList.isEmpty {
+            if network.gameList.isEmpty, let error = network.gameListError {
+                RAErrorView(error: error,
+                            retry: { await network.loadGameListIfNeeded() })
+            } else if network.gameList.isEmpty {
                 VStack(spacing: 16) {
                     ProgressView().controlSize(.large)
                     Text("Loading games…")

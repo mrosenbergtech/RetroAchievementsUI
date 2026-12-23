@@ -34,25 +34,40 @@ struct SearchResultsView: View {
         }
 
         // Prefix matches first — searching "mario" should surface "Mario Kart"
-        // before "Dr. Mario".
-        return matches.sorted { a, b in
-            let aPrefix = a.title.lowercased().hasPrefix(trimmed.lowercased())
-            let bPrefix = b.title.lowercased().hasPrefix(trimmed.lowercased())
-            if aPrefix != bPrefix { return aPrefix }
-            return a.title.lowercased() < b.title.lowercased()
-        }
+        // before "Dr. Mario". Titles are lowercased once each, not once per
+        // comparison: a short query matches thousands.
+        let needle = trimmed.lowercased()
+        return matches
+            .map { game -> (game: GameListGame, title: String, isPrefix: Bool) in
+                let title = game.title.lowercased()
+                return (game, title, title.hasPrefix(needle))
+            }
+            .sorted { a, b in
+                if a.isPrefix != b.isPrefix { return a.isPrefix }
+                return a.title < b.title
+            }
+            .map(\.game)
     }
 
     private var isCatalogueReady: Bool { !network.gameList.isEmpty }
 
     var body: some View {
+        // Once per render: this filters and sorts the whole catalogue on the
+        // main thread, and three reads of it made typing stutter.
+        let matches = searchResults
+
         Group {
             if !isCatalogueReady {
-                syncing
-            } else if searchResults.isEmpty {
+                if let error = network.gameListError {
+                    RAErrorView(error: error,
+                                retry: { await network.loadGameListIfNeeded() })
+                } else {
+                    syncing
+                }
+            } else if matches.isEmpty {
                 ContentUnavailableView.search(text: searchQuery)
             } else {
-                results
+                results(matches)
             }
         }
         .background(Color.raSurface)
@@ -60,12 +75,12 @@ struct SearchResultsView: View {
 
     // MARK: - States
 
-    private var results: some View {
+    private func results(_ matches: [GameListGame]) -> some View {
         // A List (not a ScrollView) so cells are recycled — result sets can run
         // to thousands of rows.
         List {
             Section {
-                ForEach(searchResults) { game in
+                ForEach(matches) { game in
                     Button {
                         selectedGameID.wrappedValue = GameSheetItem(id: game.id)
                     } label: {
@@ -77,7 +92,7 @@ struct SearchResultsView: View {
                     .listRowBackground(Color.raSurfaceRaised)
                 }
             } header: {
-                Text("\(searchResults.count) result\(searchResults.count == 1 ? "" : "s")")
+                Text("\(matches.count) result\(matches.count == 1 ? "" : "s")")
                     .font(.raStatSmall)
                     .foregroundStyle(Color.raTextTertiary)
             }

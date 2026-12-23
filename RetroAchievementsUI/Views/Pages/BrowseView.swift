@@ -18,6 +18,7 @@
 import SwiftUI
 
 struct BrowseView: View {
+    @EnvironmentObject var network: Network
     @Binding var hardcoreMode: Bool
     @Binding var showUnofficial: Bool
 
@@ -58,6 +59,9 @@ struct BrowseView: View {
                                  consoleID: route.consoleID)
             }
         }
+        // Every state of this tab is drawn from the catalogue, so opening it
+        // picks up a sync that failed or never started.
+        .task { await network.loadGameListIfNeeded() }
     }
 }
 
