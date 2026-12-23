@@ -263,6 +263,92 @@ struct NetworkTests {
         #expect(subject.isFetchingFullGameList == false)
     }
 
+    /// Six consoles, so an update takes more than one batch.
+    private var sixConsoles: Data {
+        Data(("[" + (1...6).map {
+            "{\"ID\":\($0),\"Name\":\"C\($0)\",\"IconURL\":\"\",\"Active\":true,\"IsGameSystem\":true}"
+        }.joined(separator: ",") + "]").utf8)
+    }
+
+    /// Serves one game per console, titled `version`, except where `status`
+    /// returns something other than 200 for that console.
+    private func routeSixConsoles(version: String,
+                                  status: @escaping @Sendable (Int) -> Int = { _ in 200 }) {
+        var routes = fullRoutes
+        routes["API_GetConsoleIDs"] = sixConsoles
+        routes.removeValue(forKey: "API_GetGameList")
+        let served = routes
+        MockURLProtocol.handler = { request in
+            let url = request.url!
+            for (fragment, data) in served where url.absoluteString.contains(fragment) {
+                return (MockURLProtocol.response(url), data)
+            }
+            let id = URLComponents(string: url.absoluteString)?.queryItems?
+                .first { $0.name == "i" }?.value.flatMap(Int.init) ?? 0
+            let game = """
+            [{"Title":"\(version)","ID":\(id),"ConsoleID":\(id),"ConsoleName":"C",
+              "ImageIcon":"","NumAchievements":1,"NumLeaderboards":0,"Points":1}]
+            """
+            return (MockURLProtocol.response(url, status: status(id)), Data(game.utf8))
+        }
+    }
+
+    @Test("A throttled update waits and finishes by itself")
+    func throttledUpdateFinishes() async {
+        let subject = makeSubject()
+        // Enough 429s to exhaust every retry of several batches.
+        let throttles = MockURLProtocol.Counter(60)
+        routeSixConsoles(version: "new") { _ in throttles.decrementIfPositive() ? 429 : 200 }
+
+        await subject.authenticateCredentials(webAPIUsername: "mrosen97", webAPIKey: "key")
+        await subject.awaitGameListSyncForTesting()
+
+        #expect(Set(subject.gameList.map(\.id)) == Set(1...6))
+        #expect(subject.gameListError == nil)
+    }
+
+    @Test("An interrupted update never shows a half-updated library, and resumes")
+    func interruptedUpdateResumes() async {
+        let subject = makeSubject()
+        routeSixConsoles(version: "old")
+        await subject.authenticateCredentials(webAPIUsername: "mrosen97", webAPIKey: "key")
+        await subject.awaitGameListSyncForTesting()
+        #expect(subject.gameList.count == 6)
+
+        // Consoles 5 and 6 are the second batch: the key stops working there.
+        routeSixConsoles(version: "new") { $0 > 4 ? 401 : 200 }
+        await subject.refreshGameList()
+        #expect(subject.gameList.count == 6)
+        #expect(subject.gameList.allSatisfy { $0.title == "old" })
+        #expect(subject.gameListError == .unauthorized)
+
+        // Carrying on asks only for the two that are missing.
+        routeSixConsoles(version: "new")
+        let before = MockURLProtocol.callCount(containing: "API_GetGameList")
+        await subject.loadGameListIfNeeded()
+        #expect(MockURLProtocol.callCount(containing: "API_GetGameList") - before == 2)
+        #expect(subject.gameList.count == 6)
+        #expect(subject.gameList.allSatisfy { $0.title == "new" })
+        #expect(subject.gameListError == nil)
+    }
+
+    @Test("One broken console does not hold back the others, or lose its games")
+    func brokenConsoleKeepsItsGames() async {
+        let subject = makeSubject()
+        routeSixConsoles(version: "old")
+        await subject.authenticateCredentials(webAPIUsername: "mrosen97", webAPIKey: "key")
+        await subject.awaitGameListSyncForTesting()
+
+        routeSixConsoles(version: "new") { $0 == 6 ? 500 : 200 }
+        await subject.refreshGameList()
+
+        #expect(subject.gameList.count == 6)
+        #expect(subject.gameList.filter { $0.title == "new" }.count == 5)
+        #expect(subject.gameList.first { $0.id == 6 }?.title == "old")
+        // Still unfinished, so it is asked for again.
+        #expect(subject.gameListError == .server(500))
+    }
+
     @Test("A connection that keeps breaking is reported after one retry")
     func brokenConnectionIsReported() async {
         let subject = makeSubject()

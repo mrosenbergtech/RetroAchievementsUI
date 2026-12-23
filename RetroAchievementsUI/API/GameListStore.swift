@@ -31,8 +31,14 @@ final class GameListStore {
     /// next time its game is opened, so this outlives the game list by a lot.
     static let rarityIndexTTL: TimeInterval = 30 * 86_400
 
+    /// An unfinished update older than this starts over, so one library is
+    /// never pieced together from two different weeks.
+    static let gameListProgressTTL: TimeInterval = 86_400
+
     enum Slot: String {
         case gameList = "gamelist.json"
+        /// console ID → games, for an update that has not finished.
+        case gameListProgress = "gamelistprogress.json"
         case consoleList = "consolelist.json"
         /// achievement ID → share of the game's players holding it.
         case rarityIndex = "rarityindex.json"
@@ -48,6 +54,7 @@ final class GameListStore {
             switch self {
             case .gameList:    return "completeRetroAchievementsGameListJSONData"
             case .consoleList: return "completeRetroAchievementsConsoleListJSONData"
+            case .gameListProgress: return "" // never lived in UserDefaults
             case .rarityIndex: return ""      // never lived in UserDefaults
             case .recentWindow: return ""     // never lived in UserDefaults
             case .pinnedUsers: return ""      // never lived in UserDefaults

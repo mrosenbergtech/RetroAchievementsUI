@@ -194,7 +194,7 @@ class Network: ObservableObject {
     @Published var isFetchingFullGameList: Bool = false
     @Published var syncProgressPercentage: Double = 0.0
 
-    /// Why the last game-list sync stopped short, nil once one succeeds.
+    /// Why the last game-list sync is unfinished, nil once one completes.
     ///
     /// Kept apart from `lastError`, which belongs to the profile. A sync that
     /// ends with `gameList` still empty always sets this, so Browse can tell
@@ -260,7 +260,8 @@ class Network: ObservableObject {
         self.gameListError = nil
     }
 
-    /// Downloads the catalogue again, however fresh the cached copy is.
+    /// Downloads the catalogue again, however fresh the cached copy is, or
+    /// finishes an update that had to stop part-way.
     ///
     /// The old list stays on disk and on screen until its replacement has
     /// arrived. This used to delete it first, so a refresh that failed left
@@ -488,8 +489,19 @@ class Network: ObservableObject {
     }
 
     // MARK: - Game List Fetching
+
+    /// Brings the catalogue up to date, whole or not at all.
+    ///
+    /// The list on screen is replaced only once every console has answered. An
+    /// update that has to stop — connection lost, signed out, throttled for
+    /// minutes — keeps what it has downloaded in the `gameListProgress` slot,
+    /// and the next call asks only for the consoles still missing. That slot
+    /// existing is what "unfinished" means.
     func getRAGameList(ignoringCache: Bool = false) async {
-        if !ignoringCache,
+        let progress = store.load(.gameListProgress, as: [Int: [GameListGame]].self,
+                                  ttl: GameListStore.gameListProgressTTL)
+
+        if !ignoringCache, progress == nil,
            let cached = store.load(.gameList, as: [GameListGame].self, ttl: GameListStore.gameListTTL) {
             self.gameList = cached
             self.gameListError = nil
@@ -511,82 +523,130 @@ class Network: ObservableObject {
             return
         }
 
-        let authString = buildAuthenticationString(username: authenticatedWebAPIUsername, key: authenticatedWebAPIKey)
-        var finalAccumulatedList: [GameListGame] = []
-        var failedConsoleIDs: Set<Int> = []
-        var failure: RANetworkError?
-        var stoppedEarly = false
-        var throttledBatches = 0
+        var downloaded = progress ?? [:]
+        var pending = consoles.map(\.id).filter { downloaded[$0] == nil }
+        /// Consoles RetroAchievements keeps answering with an error, though
+        /// the others work. They must not hold the rest back forever.
+        var broken: Set<Int> = []
+        var attempts: [Int: Int] = [:]
+        var throttles = 0
+        var failedBatches = 0
+        var lastFailure: RANetworkError?
+
         // Small batches with a pause between them. Eight at a time, back to
-        // back, used up the account's request allowance, so the first game
-        // opened after an update was throttled.
+        // back, left the first game opened after an update throttled.
         let batchSize = 4
-        
-        for i in stride(from: 0, to: consoles.count, by: batchSize) {
+
+        while !pending.isEmpty {
             // A game somebody is waiting to see goes first.
             while let waiting = gameSummaryTasks.values.first { _ = await waiting.value }
 
-            let end = min(i + batchSize, consoles.count)
-            let batch = Array(consoles[i..<end])
-            
+            // Signed out part-way: whoever signs in next picks it up.
+            guard !authenticatedWebAPIUsername.isEmpty else { break }
+            let authString = buildAuthenticationString(username: authenticatedWebAPIUsername, key: authenticatedWebAPIKey)
+
+            let batch = Array(pending.prefix(batchSize))
+            pending.removeFirst(batch.count)
+
             let results = await withTaskGroup(
                 of: (Int, Result<[GameListGame], RANetworkError>).self
             ) { group in
-                for console in batch {
+                for consoleID in batch {
                     group.addTask {
-                        let urlString = "https://retroachievements.org/API/API_GetGameList.php?\(authString)&i=\(console.id)&f=1"
-                        return (console.id, await self.fetch(URL(string: urlString),
-                                                             as: [GameListGame].self))
+                        let urlString = "https://retroachievements.org/API/API_GetGameList.php?\(authString)&i=\(consoleID)&f=1"
+                        return (consoleID, await self.fetch(URL(string: urlString),
+                                                            as: [GameListGame].self))
                     }
                 }
-                
+
                 var collected: [(Int, Result<[GameListGame], RANetworkError>)] = []
                 for await result in group { collected.append(result) }
                 return collected
             }
-            
-            // One console failing must not abandon the whole sync.
-            var batchFailures: [RANetworkError] = []
+
+            var failures: [RANetworkError] = []
             for (consoleID, result) in results {
                 switch result {
                 case .success(let games):
-                    finalAccumulatedList.append(contentsOf: games)
+                    downloaded[consoleID] = games
                 case .failure(let error):
-                    failedConsoleIDs.insert(consoleID)
-                    batchFailures.append(error)
-                    if error.severity > (failure?.severity ?? -1) { failure = error }
+                    failures.append(error)
+                    lastFailure = error
+                    // Only an answer about this console counts against it, not
+                    // a throttle or a lost connection.
+                    switch error {
+                    case .server, .decoding, .timedOut:
+                        attempts[consoleID, default: 0] += 1
+                    default:
+                        break
+                    }
+                    if attempts[consoleID, default: 0] < 3 {
+                        pending.append(consoleID)
+                    } else {
+                        broken.insert(consoleID)
+                    }
                 }
             }
 
-            // Every console in the batch failing is a lost connection or an
-            // outage, and each further batch could spend a minute timing out.
-            // Throttling clears by itself, so it gets a second chance.
-            let throttled = batchFailures.contains(.rateLimited)
-            throttledBatches = throttled ? throttledBatches + 1 : 0
-            if batchFailures.count == batch.count, !throttled || throttledBatches > 1 {
-                stoppedEarly = true
-                failedConsoleIDs.formUnion(consoles[i...].map(\.id))
-                break
+            self.syncProgressPercentage =
+                Double(downloaded.count) / Double(max(consoles.count, 1)) * 100
+
+            let nothingArrived = failures.count == batch.count
+            failedBatches = nothingArrived ? failedBatches + 1 : 0
+
+            if failures.contains(.rateLimited) {
+                throttles = nothingArrived ? throttles + 1 : 1
+                // Waiting is all a throttle needs, so wait, longer each time.
+                // Only one lasting many minutes stops the update.
+                if throttles > 10 { break }
+                store.save(downloaded, to: .gameListProgress)
+                await pauseSync(min(15 * pow(2, Double(throttles - 1)), 60))
+                continue
+            }
+            throttles = 0
+
+            if nothingArrived {
+                // No connection, or a rejected key: nothing more will arrive.
+                let unreachable = failures.allSatisfy {
+                    switch $0 {
+                    case .server, .decoding, .timedOut: return false
+                    default: return true
+                    }
+                }
+                if unreachable || failedBatches >= 3 { break }
             }
 
-            self.syncProgressPercentage = (Double(end) / Double(consoles.count)) * 100
-            
-            // Longer after a throttle, to let the allowance recover.
-            let pause = retryBaseDelay * (throttled ? 15 : 1)
-            try? await Task.sleep(nanoseconds: UInt64(pause * 1_000_000_000))
-        }
-        
-        if !finalAccumulatedList.isEmpty {
-            // A console that failed keeps the games already known for it.
-            finalAccumulatedList += self.gameList.filter { failedConsoleIDs.contains($0.consoleID) }
-            self.gameList = finalAccumulatedList
-            // A sync cut short is not cached as if it were a week's catalogue.
-            if !stoppedEarly { store.save(finalAccumulatedList, to: .gameList) }
+            await pauseSync(1)
         }
 
-        if stoppedEarly || self.gameList.isEmpty {
-            self.gameListError = failure?.reportable ?? Self.emptyGameListError
+        guard pending.isEmpty, !downloaded.isEmpty else {
+            if !downloaded.isEmpty { store.save(downloaded, to: .gameListProgress) }
+            self.gameListError = lastFailure?.reportable ?? Self.emptyGameListError
+            return
         }
+
+        // A broken console keeps the games already known for it, and stays
+        // unfinished so that the next call asks for it again.
+        let kept = self.gameList.filter { broken.contains($0.consoleID) }
+        let list = consoles.flatMap { downloaded[$0.id] ?? [] } + kept
+        guard !list.isEmpty else {
+            store.clear(.gameListProgress)
+            self.gameListError = Self.emptyGameListError
+            return
+        }
+        self.gameList = list
+        store.save(list, to: .gameList)
+        if broken.isEmpty {
+            store.clear(.gameListProgress)
+        } else {
+            store.save(downloaded, to: .gameListProgress)
+            self.gameListError = lastFailure?.reportable
+        }
+    }
+
+    /// Seconds, in units of the injectable retry delay so tests don't wait.
+    private func pauseSync(_ seconds: Double) async {
+        try? await Task.sleep(nanoseconds: UInt64(seconds * retryBaseDelay * 1_000_000_000))
     }
 
     /// For a sync that ended with nothing and no error worth quoting.

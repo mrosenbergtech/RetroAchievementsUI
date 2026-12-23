@@ -281,7 +281,9 @@ struct SettingsView: View {
                     Task { await network.refreshGameList() }
                 } label: {
                     VStack(alignment: .leading, spacing: 3) {
-                        Label("Refresh Game List", systemImage: "arrow.clockwise")
+                        Label(network.gameListError == nil
+                              ? "Refresh Game List" : "Finish Updating Game List",
+                              systemImage: "arrow.clockwise")
                         if let lastSynced = network.gameListLastSynced {
                             Text("Last synced \(lastSynced.formatted(date: .abbreviated, time: .shortened))")
                                 .font(.raCaption)
